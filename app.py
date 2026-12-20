@@ -264,6 +264,24 @@ def init_db():
         for col_name, sql in migrations:
             if col_name not in cols:
                 conn.execute(sql)
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS partnerships (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                org_name TEXT NOT NULL,
+                contact_name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                state TEXT NOT NULL,
+                partner_type TEXT NOT NULL,
+                coverage_area TEXT,
+                website_or_handle TEXT,
+                proposal TEXT NOT NULL,
+                status TEXT DEFAULT 'Pending',
+                submitted_at TEXT NOT NULL
+            )
+            """
+        )
         conn.commit()
 
 
@@ -652,7 +670,8 @@ INDEX_HTML = """
         <span class="badge-live">RECRUITING OPEN</span>
       </div>
       <div>
-        <a href="{{ url_for('status_lookup') }}" class="btn btn-sm btn-outline">Check Status &amp; Pass</a>
+        <a href="{{ url_for('partners_portal') }}" class="btn btn-sm btn-outline">Partnerships</a>
+        <a href="{{ url_for('status_lookup') }}" class="btn btn-sm btn-outline" style="margin-left:6px;">Check Status &amp; Pass</a>
         <a href="#apply" class="btn btn-sm" style="margin-left:6px;">Apply Now</a>
         <a href="{{ url_for('admin_dashboard') }}" class="btn btn-sm btn-outline" style="margin-left:6px;">Command Login</a>
       </div>
@@ -1801,6 +1820,172 @@ def backup_json():
         headers={"Content-Disposition": f"attachment; filename=vgrt_backup_{stamp}.json"},
     )
 
+
+
+PARTNERS_HTML = """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VGRT Partnership Application Portal</title>
+  {{ base_style|safe }}
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <div class="brand">VGRT PARTNERSHIP PORTAL</div>
+      <div>
+        <a href="{{ url_for('index') }}" class="btn btn-sm btn-outline">Personnel Apply</a>
+        <a href="{{ url_for('status_lookup') }}" class="btn btn-sm btn-outline" style="margin-left:6px;">Status Lookup</a>
+        <a href="{{ url_for('admin_dashboard') }}" class="btn btn-sm btn-outline" style="margin-left:6px;">Command Login</a>
+      </div>
+    </div>
+  </header>
+  <section>
+    <div class="container" style="max-width:780px;">
+      <h2>Team &amp; Organization Partnership Application</h2>
+      <p style="color:var(--muted); margin-bottom:18px;">
+        For storm-chasing teams, weather networks, emergency support groups, and media outlets looking to coordinate data, coverage, or response with VGRT.
+      </p>
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <div class="alert {{ 'alert-error' if category == 'error' else '' }}">{{ message }}</div>
+        {% endfor %}
+      {% endwith %}
+      <div class="form-box">
+        <form method="POST" action="{{ url_for('submit_partnership') }}">
+          <div class="grid-2">
+            <div class="field">
+              <label>Team / Organization Name *</label>
+              <input type="text" name="org_name" required placeholder="e.g. Gulf Coast Spotter Network">
+            </div>
+            <div class="field">
+              <label>Primary Contact Name *</label>
+              <input type="text" name="contact_name" required placeholder="Full name">
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Contact Email *</label>
+              <input type="email" name="email" required placeholder="ops@example.org">
+            </div>
+            <div class="field">
+              <label>Phone Number *</label>
+              <input type="tel" name="phone" required placeholder="(256) 555-0140">
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Primary State *</label>
+              <select name="state" required>
+                <option value="">Select state...</option>
+                {% for code, name in states %}
+                <option value="{{ code }}">{{ name }} ({{ code }})</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label>Partnership Type *</label>
+              <select name="partner_type" required>
+                <option value="Field / Chaser Team">Field / Chaser Team</option>
+                <option value="Radar / Weather Network">Radar / Weather Network</option>
+                <option value="Emergency / Recovery Org">Emergency / Recovery Org</option>
+                <option value="Media / Broadcast">Media / Broadcast</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Coverage Corridor / States</label>
+              <input type="text" name="coverage_area" placeholder="e.g. AL, MS, TN, GA">
+            </div>
+            <div class="field">
+              <label>Website or Social Handle</label>
+              <input type="text" name="website_or_handle" placeholder="https://... or @handle">
+            </div>
+          </div>
+          <div class="field">
+            <label>Partnership Proposal &amp; Capabilities *</label>
+            <textarea name="proposal" rows="4" required placeholder="How would your team coordinate with VGRT during severe weather or recovery?"></textarea>
+          </div>
+          <button type="submit" class="btn">Submit Partnership Application</button>
+        </form>
+      </div>
+
+      <h2 style="margin-top:34px;">Submitted Partnership Requests</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Team / Org</th><th>Type</th><th>State</th><th>Status</th><th>Submitted</th></tr>
+          </thead>
+          <tbody>
+            {% for p in partners %}
+            <tr>
+              <td><strong>{{ p['org_name'] }}</strong><br><span style="color:var(--muted); font-size:0.8rem;">{{ p['coverage_area'] or 'Nationwide' }}</span></td>
+              <td>{{ p['partner_type'] }}</td>
+              <td>{{ p['state'] }}</td>
+              <td><span class="status-pill st-{{ p['status'] }}">{{ p['status'] }}</span></td>
+              <td>{{ p['submitted_at'] }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" style="color:var(--muted); text-align:center;">No partnership applications submitted yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</body>
+</html>
+"""
+
+@app.route("/partners")
+def partners_portal():
+    with get_db() as conn:
+        partners = conn.execute(
+            "SELECT id, org_name, state, partner_type, coverage_area, status, submitted_at FROM partnerships ORDER BY id DESC"
+        ).fetchall()
+    return render_template_string(PARTNERS_HTML, base_style=BASE_STYLE, states=US_STATES, partners=partners)
+
+@app.route("/partners/apply", methods=["POST"])
+def submit_partnership():
+    org_name = request.form.get("org_name", "").strip()
+    contact_name = request.form.get("contact_name", "").strip()
+    email = request.form.get("email", "").strip()
+    phone = request.form.get("phone", "").strip()
+    state = request.form.get("state", "").strip().upper()
+    partner_type = request.form.get("partner_type", "").strip()
+    coverage_area = request.form.get("coverage_area", "").strip()
+    website_or_handle = request.form.get("website_or_handle", "").strip()
+    proposal = request.form.get("proposal", "").strip()
+    if not all([org_name, contact_name, email, phone, state, partner_type, proposal]) or state not in VALID_STATES:
+        flash("Complete all required partnership fields and select a valid state.", "error")
+        return redirect(url_for("partners_portal"))
+    submitted_at = datetime.now().strftime("%Y-%m-%d %I:%M %p")
+    with get_db() as conn:
+        conn.execute(
+            """
+            INSERT INTO partnerships
+            (org_name, contact_name, email, phone, state, partner_type, coverage_area, website_or_handle, proposal, submitted_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (org_name, contact_name, email, phone, state, partner_type, coverage_area, website_or_handle, proposal, submitted_at),
+        )
+        conn.commit()
+    flash("Partnership application submitted for VGRT Command review.", "success")
+    return redirect(url_for("partners_portal"))
+
+@app.route("/admin/partners/status/<int:partner_id>", methods=["POST"])
+@admin_required
+def update_partner_status(partner_id):
+    new_status = request.form.get("status", "Pending")
+    if new_status in VALID_STATUSES:
+        with get_db() as conn:
+            conn.execute("UPDATE partnerships SET status = ? WHERE id = ?", (new_status, partner_id))
+            conn.commit()
+        flash(f"Partnership #{partner_id} marked as {new_status}.", "success")
+    return redirect(url_for("admin_dashboard"))
 
 init_db()
 
